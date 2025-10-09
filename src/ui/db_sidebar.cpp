@@ -150,7 +150,7 @@ void DatabaseSidebar::render() {
                             matches = (conn.type == "mysql" && conn.name == db->getName());
                             break;
                         case DatabaseType::SQLITE:
-                            matches = (conn.type == "sqlite" && conn.path == db->getPath());
+                            matches = (conn.type == "sqlite" && conn.name == db->getName());
                             break;
                         case DatabaseType::REDIS:
                             matches = (conn.type == "redis" && conn.name == db->getName());
