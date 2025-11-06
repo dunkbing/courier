@@ -31,8 +31,9 @@ Notable modules:
 - `include/database/` & `src/database/`: Database abstractions (`BaseDatabaseImpl`, `SQLiteDatabase`, `PostgresDatabase`, `MySQLDatabase`, `RedisDatabase`).
 - `include/ui/` & `src/ui/`: ImGui UI components (sidebar, dialogs, hierarchy renderers, tab system).
 - `include/utils/logger.hpp` & `src/utils/logger.cpp`: Console logging utility (replaces in-UI log panel).
-- `scripts/build_app.sh`: Builds the application target.
-- `scripts/run_tests.sh`: Spins up Dockerized Postgres/MySQL (if needed), sets `DEARSQL_TEST_*` env vars, builds, and runs tests.
+- `scripts/format`: format the source code.
+- `scripts/build`: Builds the application target.
+- `scripts/run_tests`: Spins up Dockerized Postgres/MySQL (if needed), sets `DEARSQL_TEST_*` env vars, builds, and runs tests.
 
 ## Database Sidebar Hierarchy Visualization
 
@@ -164,13 +165,13 @@ SQLite ▾ connection: <file path>
 
 1. Configure & build the app:
    ```bash
-   ./scripts/build_app.sh
+   ./scripts/build
    ```
    Optional overrides: set `BUILD_DIR`, `CMAKE_GENERATOR`.
 
 2. Run the test suite (requires Docker access unless env vars pre-set):
    ```bash
-   ./scripts/run_tests.sh
+   ./scripts/run_tests
    ```
    - Automatically launches containers `dearsql-postgres-test` and `dearsql-mysql-test` (images `postgres:15-alpine` and `mysql:8.0` by default).
    - Exports `DEARSQL_TEST_*` variables for both backends.
@@ -233,15 +234,15 @@ SQLite ▾ connection: <file path>
    - If Docker is not permitted in the runtime environment, tests will fail—provide clear messages.
 
 4. **Tooling recommendations**:
-   - Use the provided scripts (`scripts/build_app.sh`, `scripts/run_tests.sh`) for build/test automation.
+   - Use the provided scripts (`scripts/build`, `scripts/run_tests`) for build/test automation.
    - When manipulating Docker containers, clean up resources to prevent conflicts.
    - Leverage `ctest --output-on-failure` for detailed failure messages.
 
 ## Maintenance Checklist
 
 Before submitting changes:
-- [ ] `./scripts/build_app.sh` succeeds (or equivalent manual build).
-- [ ] `./scripts/run_tests.sh` passes (or `ctest` with env-configured DBs).
+- [ ] `./scripts/build` succeeds (or equivalent manual build).
+- [ ] `./scripts/run_tests` passes (or `ctest` with env-configured DBs).
 - [ ] New sources added to CMake targets.
 - [ ] Tests clean up created database objects.
 - [ ] Code includes relevant logging for error paths.
