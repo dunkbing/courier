@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.23)
-project(dear-sql)
+project(courier)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -7,17 +7,28 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 # Dependencies
 add_subdirectory(external/json)
-add_subdirectory(external/soci)
-set(DISABLE_TESTS ON CACHE BOOL "Disable hiredis tests" FORCE)
-add_subdirectory(external/hiredis)
 add_subdirectory(external/nativefiledialog-extended)
+
+# libcurl configuration - minimal build for HTTP only
+set(BUILD_CURL_EXE OFF CACHE BOOL "" FORCE)
+set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+set(CURL_USE_OPENSSL ON CACHE BOOL "" FORCE)
+set(HTTP_ONLY ON CACHE BOOL "" FORCE)
+set(CURL_DISABLE_LDAP ON CACHE BOOL "" FORCE)
+set(CURL_DISABLE_LDAPS ON CACHE BOOL "" FORCE)
+set(BUILD_TESTING OFF CACHE BOOL "" FORCE)
+set(CURL_USE_LIBPSL OFF CACHE BOOL "" FORCE)
+set(CURL_USE_LIBIDN2 OFF CACHE BOOL "" FORCE)
+set(USE_NGHTTP2 OFF CACHE BOOL "" FORCE)
+set(CURL_BROTLI OFF CACHE BOOL "" FORCE)
+set(CURL_ZSTD OFF CACHE BOOL "" FORCE)
+add_subdirectory(external/curl)
 
 enable_testing()
 
 # Find system packages
 find_package(glfw3 3.3 REQUIRED)
 find_package(SQLite3 REQUIRED)
-find_package(PostgreSQL REQUIRED)
 find_package(OpenSSL REQUIRED)
 
 # Common ImGui sources
@@ -29,14 +40,6 @@ set(IMGUI_SOURCES
     external/imgui/backends/imgui_impl_glfw.cpp
     external/ImGuiColorTextEdit/TextEditor.cpp
     external/ImGuiColorTextEdit/LanguageDefinitions.cpp
-)
-
-# ImGui Node Editor sources
-set(IMGUI_NODE_EDITOR_SOURCES
-    external/imgui-node-editor/imgui_node_editor.cpp
-    external/imgui-node-editor/imgui_node_editor_api.cpp
-    external/imgui-node-editor/crude_json.cpp
-    external/imgui-node-editor/imgui_canvas.cpp
 )
 
 # ImAnim sources
@@ -81,33 +84,23 @@ set(APP_SOURCES
     src/embedded_images.cpp
     src/embedded_fonts.cpp
 
-    # Database
-    src/database/sqlite.cpp
-    src/database/postgresql.cpp
-    src/database/postgres/postgres_database_node.cpp
-    src/database/postgres/postgres_schema_node.cpp
-    src/database/mysql.cpp
-    src/database/mysql/mysql_database_node.cpp
-    src/database/redis.cpp
-    src/database/db_factory.cpp
-    src/database/db_utils.cpp
+    # HTTP Client
+    src/http/http_client.cpp
+    src/http/variable_resolver.cpp
 
     # UI
-    src/ui/db_connection_dialog.cpp
-    src/ui/table_dialog.cpp
     src/ui/confirm_dialog.cpp
     src/ui/input_dialog.cpp
-    src/ui/query_history.cpp
     src/ui/table_renderer.cpp
     src/ui/auto_complete_input.cpp
-    src/ui/database_node.cpp
-    src/ui/db_sidebar_new.cpp
+    src/ui/sidebar.cpp
     # Tabs
     src/ui/tab_manager.cpp
     src/ui/tab/tab.cpp
-    src/ui/tab/sql_editor_tab.cpp
-    src/ui/tab/table_viewer_tab.cpp
-    src/ui/tab/diagram_tab.cpp
+    src/ui/tab/request_tab.cpp
+    # Widgets
+    src/ui/widgets/key_value_editor.cpp
+    src/ui/widgets/response_viewer.cpp
 
     # Utils
     src/utils/file_dialog.cpp
@@ -140,7 +133,6 @@ list(APPEND APP_SOURCES ${EMBEDDED_FONTS_FILE} ${EMBEDDED_IMAGES_FILE})
 add_executable(${PROJECT_NAME}
     ${APP_SOURCES}
     ${IMGUI_SOURCES}
-    ${IMGUI_NODE_EDITOR_SOURCES}
     ${IMANIM_SOURCES}
 )
 
@@ -149,12 +141,10 @@ target_include_directories(${PROJECT_NAME} PRIVATE
     external/imgui
     external/imgui/backends
     external/ImGuiColorTextEdit
-    external/imgui-node-editor
     external/ImAnim
     external/json/include
-    external/soci/include
     external/IconFontCppHeaders
-    external/hiredis
+    external/curl/include
     ${CMAKE_CURRENT_BINARY_DIR}
     ${CMAKE_CURRENT_BINARY_DIR}/include
     external/nativefiledialog-extended/src/include
@@ -163,14 +153,12 @@ target_include_directories(${PROJECT_NAME} PRIVATE
 # Link libraries
 target_link_libraries(${PROJECT_NAME} PRIVATE
     glfw
-    soci_sqlite3
-    soci_postgresql
-    soci_mysql
+    SQLite::SQLite3
     nlohmann_json::nlohmann_json
     nfd
     OpenSSL::SSL
     OpenSSL::Crypto
-    hiredis
+    libcurl
 )
 
 # Platform-specific linking
@@ -191,12 +179,12 @@ endif()
 if(APPLE)
     set_target_properties(${PROJECT_NAME} PROPERTIES
         MACOSX_BUNDLE TRUE
-        MACOSX_BUNDLE_GUI_IDENTIFIER "dearsql.db99.dev"
-        MACOSX_BUNDLE_BUNDLE_NAME "DearSQL"
+        MACOSX_BUNDLE_GUI_IDENTIFIER "courier.db99.dev"
+        MACOSX_BUNDLE_BUNDLE_NAME "Courier"
         MACOSX_BUNDLE_BUNDLE_VERSION "1.0"
         MACOSX_BUNDLE_SHORT_VERSION_STRING "1.0"
         MACOSX_BUNDLE_ICON_FILE "AppIcon.icns"
-        OUTPUT_NAME "DearSQL"
+        OUTPUT_NAME "Courier"
     )
 
     # Copy the icon file to the Resources directory
@@ -205,30 +193,3 @@ if(APPLE)
     )
     target_sources(${PROJECT_NAME} PRIVATE assets/AppIcon.icns)
 endif()
-
-add_executable(database_tests
-    tests/database/sqlite_database_test.cpp
-    tests/database/postgres_database_test.cpp
-    tests/database/mysql_database_test.cpp
-    src/database/sqlite.cpp
-    src/database/postgresql.cpp
-    src/database/mysql.cpp
-    src/database/db_utils.cpp
-    src/utils/logger.cpp
-)
-
-target_include_directories(database_tests PRIVATE
-    include
-    external/soci/include
-    tests/database
-)
-
-target_link_libraries(database_tests PRIVATE
-    gtest_main
-    soci_sqlite3
-    soci_postgresql
-    soci_mysql
-    PostgreSQL::PostgreSQL
-)
-
-add_test(NAME database_tests COMMAND database_tests)

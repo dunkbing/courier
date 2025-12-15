@@ -2,9 +2,10 @@
 
 #include "app_state.hpp"
 #include "imgui.h"
+#include "models/environment.hpp"
 #include "platform/platform_interface.hpp"
 #include "themes.hpp"
-#include "ui/db_sidebar_new.hpp"
+#include "ui/sidebar.hpp"
 #include "ui/tab_manager.hpp"
 #include "utils/file_dialog.hpp"
 #include <GLFW/glfw3.h>
@@ -18,7 +19,7 @@ public:
     Application(const Application&) = delete;
     Application& operator=(const Application&) = delete;
 
-    // main app life-cycle
+    // Main app life-cycle
     bool initialize();
     void run();
     void cleanup();
@@ -27,8 +28,8 @@ public:
     [[nodiscard]] TabManager* getTabManager() const {
         return tabManager.get();
     }
-    [[nodiscard]] DatabaseSidebarNew* getDatabaseSidebar() const {
-        return databaseSidebar.get();
+    [[nodiscard]] Sidebar* getSidebar() const {
+        return sidebar.get();
     }
     [[nodiscard]] FileDialog* getFileDialog() const {
         return fileDialog.get();
@@ -44,10 +45,13 @@ public:
     void setDarkTheme(bool dark);
     [[nodiscard]] const Theme::Colors& getCurrentColors() const;
 
-    // Selection state
-    [[nodiscard]] std::shared_ptr<DatabaseInterface> getSelectedDatabase() const;
-    void setSelectedDatabase(const std::shared_ptr<DatabaseInterface>& db);
-    void clearSelectedDatabase();
+    // Environment management
+    [[nodiscard]] Environment* getActiveEnvironment() const {
+        return activeEnvironment_;
+    }
+    void setActiveEnvironment(Environment* env) {
+        activeEnvironment_ = env;
+    }
 
     // UI state
     [[nodiscard]] bool isDockingLayoutInitialized() const {
@@ -59,18 +63,6 @@ public:
     void resetDockingLayout() {
         dockingLayoutInitialized = false;
     }
-
-    // Database management
-    std::vector<std::shared_ptr<DatabaseInterface>>& getDatabases() {
-        return databases;
-    }
-    [[nodiscard]] const std::vector<std::shared_ptr<DatabaseInterface>>& getDatabases() const {
-        return databases;
-    }
-    void addDatabase(const std::shared_ptr<DatabaseInterface>& db);
-    void removeDatabase(const std::shared_ptr<DatabaseInterface>& db);
-    void restorePreviousConnections();
-    [[nodiscard]] std::size_t findDatabaseIndex(const std::shared_ptr<DatabaseInterface>& db) const;
 
     // Window reference
     [[nodiscard]] GLFWwindow* getWindow() const {
@@ -97,7 +89,10 @@ public:
     [[nodiscard]] std::vector<Workspace> getWorkspaces() const;
     int createWorkspace(const std::string& name, const std::string& description = "");
     bool deleteWorkspace(int workspaceId);
-    void refreshWorkspaceConnections();
+
+    // Open a request in a new tab
+    void openRequest(const HttpRequest& request);
+    void openNewRequest();
 
     // Platform-specific methods
 #ifdef __APPLE__
@@ -113,7 +108,7 @@ private:
     // Core components
     GLFWwindow* window = nullptr;
     std::unique_ptr<TabManager> tabManager;
-    std::unique_ptr<DatabaseSidebarNew> databaseSidebar;
+    std::unique_ptr<Sidebar> sidebar;
     std::unique_ptr<FileDialog> fileDialog;
     std::unique_ptr<AppState> appState;
     std::unique_ptr<PlatformInterface> platform_;
@@ -127,22 +122,21 @@ private:
     ImGuiID leftDockId = 0;
     ImGuiID centerDockId = 0;
     ImGuiID rightDockId = 0;
-    std::weak_ptr<DatabaseInterface> selectedDatabase;
     bool dockingLayoutInitialized = false;
 
-    // Data
-    std::vector<std::shared_ptr<DatabaseInterface>> databases;
-    int currentWorkspaceId = 1; // Default workspace
+    // Environment
+    Environment* activeEnvironment_ = nullptr;
+
+    // Workspace
+    int currentWorkspaceId = 1;
 
     // Private helper methods
     bool initializeGLFW();
     bool initializeImGui() const;
     static void setupFonts();
     void setupDockingLayout(ImGuiID dockSpaceId);
+    void setupSidebarCallbacks();
 
 public:
     void renderMainUI();
-
-private:
-    [[nodiscard]] bool hasPendingAsyncWork() const;
 };

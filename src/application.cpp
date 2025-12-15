@@ -1,13 +1,10 @@
 #include "application.hpp"
-#include "database/mysql.hpp"
-#include "database/postgresql.hpp"
-#include "database/redis.hpp"
-#include "database/sqlite.hpp"
 #include "im_anim.h"
 #include "imgui_impl_glfw.h"
 #include "platform/default_platform.hpp"
 #include "platform/macos_platform.hpp"
 #include "themes.hpp"
+#include "ui/tab/request_tab.hpp"
 #include "utils/file_dialog.hpp"
 #include "utils/logger.hpp"
 #include <algorithm>
@@ -15,7 +12,6 @@
 #include <format>
 #include <imgui_internal.h>
 #include <iostream>
-#include <limits>
 
 #if defined(__linux__) || defined(_WIN32)
 #include "imgui_impl_opengl3.h"
@@ -36,9 +32,9 @@ Application& Application::getInstance() {
 }
 
 namespace {
-    constexpr double kIdleActivationDelaySeconds = 0.25; // time after last activity before idling
-    constexpr double kMinimumWaitSeconds = 1.0 / 120.0;  // keep responsive when active
-    constexpr double kMaximumWaitSeconds = 0.2;          // cap sleep to keep UI responsive
+    constexpr double kIdleActivationDelaySeconds = 0.25;
+    constexpr double kMinimumWaitSeconds = 1.0 / 120.0;
+    constexpr double kMaximumWaitSeconds = 0.2;
 
     bool isImGuiUserActive() {
         ImGuiIO& io = ImGui::GetIO();
@@ -86,7 +82,7 @@ namespace {
 
 bool Application::initialize() {
     std::cout << "ImGui version: " << IMGUI_VERSION << std::endl;
-    std::cout << "Starting DearSQL..." << std::endl;
+    std::cout << "Starting Courier..." << std::endl;
 
     if (!initializeGLFW()) {
         return false;
@@ -116,7 +112,7 @@ bool Application::initialize() {
 
     // Create managers
     tabManager = std::make_unique<TabManager>();
-    databaseSidebar = std::make_unique<DatabaseSidebarNew>();
+    sidebar = std::make_unique<Sidebar>();
     fileDialog = std::make_unique<FileDialog>();
 
     // Initialize app state
@@ -130,8 +126,11 @@ bool Application::initialize() {
     const std::string workspaceIdStr = appState->getSetting("current_workspace", "1");
     currentWorkspaceId = std::stoi(workspaceIdStr);
 
-    // Restore previous connections for current workspace
-    restorePreviousConnections();
+    // Get active environment
+    activeEnvironment_ = appState->getActiveEnvironment(currentWorkspaceId);
+
+    // Setup sidebar callbacks
+    setupSidebarCallbacks();
 
     // Register signal handler
     signal(SIGTERM, signal_handler);
@@ -141,7 +140,6 @@ bool Application::initialize() {
     platform_->setupTitlebar();
 
 #ifdef __APPLE__
-    // Update workspace dropdown after titlebar is set up
     updateWorkspaceDropdown();
 #endif
 
@@ -151,6 +149,37 @@ bool Application::initialize() {
     std::cout << "Application initialized successfully (with OpenGL backend)" << std::endl;
 #endif
     return true;
+}
+
+void Application::setupSidebarCallbacks() {
+    if (!sidebar)
+        return;
+
+    sidebar->setOnRequestOpen([this](const HttpRequest& request) { openRequest(request); });
+
+    sidebar->setOnRequestNew([this](const HttpRequest& request) { openRequest(request); });
+
+    sidebar->setOnEnvironmentChange([this](const Environment& env) {
+        if (env.id.empty()) {
+            activeEnvironment_ = nullptr;
+        } else {
+            activeEnvironment_ = appState->getActiveEnvironment(currentWorkspaceId);
+        }
+    });
+}
+
+void Application::openRequest(const HttpRequest& request) {
+    auto req = std::make_shared<HttpRequest>(request);
+    auto tab =
+        std::make_shared<RequestTab>(request.name.empty() ? "New Request" : request.name, req);
+    tab->setEnvironment(activeEnvironment_);
+    tabManager->addTab(tab);
+}
+
+void Application::openNewRequest() {
+    auto tab = std::make_shared<RequestTab>("New Request");
+    tab->setEnvironment(activeEnvironment_);
+    tabManager->addTab(tab);
 }
 
 void Application::run() {
@@ -164,12 +193,9 @@ void Application::run() {
     while (!glfwWindowShouldClose(window)) {
         const double frameStart = glfwGetTime();
         const double timeSinceInteraction = frameStart - lastInteractionTime;
-        const bool hadAsyncWork = hasPendingAsyncWork();
 
         double waitTimeout = 0.0;
-        // Only enter power-save mode when there has been no recent interaction and no async work
-        const bool allowIdle =
-            (timeSinceInteraction >= kIdleActivationDelaySeconds) && !hadAsyncWork;
+        const bool allowIdle = (timeSinceInteraction >= kIdleActivationDelaySeconds);
         if (allowIdle) {
             const double idleTime =
                 std::max(0.0, timeSinceInteraction - kIdleActivationDelaySeconds);
@@ -202,29 +228,19 @@ void Application::run() {
 #endif
 
         const bool userActive = isImGuiUserActive();
-        const bool hasAsyncWork = hasPendingAsyncWork();
 
-        if (userActive || hasAsyncWork) {
+        if (userActive) {
             lastInteractionTime = glfwGetTime();
         }
     }
 }
 
 void Application::cleanup() {
-    std::cout << "Cleaning up DearSQL..." << std::endl;
-
-    // Cleanup databases
-    for (auto& db : databases) {
-        if (db) {
-            db->disconnect();
-        }
-    }
-    databases.clear();
-    std::cout << "Databases disconnected" << std::endl;
+    std::cout << "Cleaning up Courier..." << std::endl;
 
     // Cleanup components
     tabManager.reset();
-    databaseSidebar.reset();
+    sidebar.reset();
     fileDialog.reset();
     std::cout << "Components cleaned up" << std::endl;
 
@@ -255,91 +271,8 @@ void Application::setDarkTheme(const bool dark) {
     Theme::ApplyNativeTheme(darkTheme ? Theme::NATIVE_DARK : Theme::NATIVE_LIGHT);
 }
 
-bool Application::hasPendingAsyncWork() const {
-    return std::ranges::any_of(databases, [](const std::shared_ptr<DatabaseInterface>& db) {
-        return db && db->hasPendingAsyncWork();
-    });
-}
-
 const Theme::Colors& Application::getCurrentColors() const {
     return darkTheme ? Theme::NATIVE_DARK : Theme::NATIVE_LIGHT;
-}
-
-std::shared_ptr<DatabaseInterface> Application::getSelectedDatabase() const {
-    return selectedDatabase.lock();
-}
-
-void Application::setSelectedDatabase(const std::shared_ptr<DatabaseInterface>& db) {
-    selectedDatabase = db;
-}
-
-void Application::clearSelectedDatabase() {
-    selectedDatabase.reset();
-}
-
-void Application::addDatabase(const std::shared_ptr<DatabaseInterface>& db) {
-    databases.push_back(db);
-}
-
-void Application::removeDatabase(const std::shared_ptr<DatabaseInterface>& db) {
-    if (!db) {
-        return;
-    }
-
-    const auto it = std::ranges::find(databases, db);
-    if (it == databases.end()) {
-        return;
-    }
-
-    if (*it) {
-        (*it)->disconnect();
-    }
-
-    databases.erase(it);
-
-    if (auto selected = selectedDatabase.lock(); selected && selected == db) {
-        selectedDatabase.reset();
-    }
-}
-
-std::size_t Application::findDatabaseIndex(const std::shared_ptr<DatabaseInterface>& db) const {
-    const auto it = std::ranges::find(databases, db);
-    if (it == databases.end()) {
-        return std::numeric_limits<std::size_t>::max();
-    }
-    return static_cast<std::size_t>(std::distance(databases.begin(), it));
-}
-
-void Application::restorePreviousConnections() {
-    if (!appState) {
-        return;
-    }
-
-    const auto savedConnections = appState->getConnectionsForWorkspace(currentWorkspaceId);
-    Logger::info(
-        std::format("Restoring {} connections for current workspace", savedConnections.size()));
-
-    for (const auto& conn : savedConnections) {
-        std::shared_ptr<DatabaseInterface> db = nullptr;
-
-        if (conn.connectionInfo.type == DatabaseType::POSTGRESQL) {
-            db = std::make_shared<PostgresDatabase>(conn.connectionInfo);
-        } else if (conn.connectionInfo.type == DatabaseType::MYSQL) {
-            db = std::make_shared<MySQLDatabase>(conn.connectionInfo);
-        } else if (conn.connectionInfo.type == DatabaseType::SQLITE) {
-            db = std::make_shared<SQLiteDatabase>(conn.connectionInfo);
-        } else if (conn.connectionInfo.type == DatabaseType::REDIS) {
-            db = std::make_shared<RedisDatabase>(conn.connectionInfo);
-        }
-
-        if (db) {
-            // Store the saved connection ID in the database instance
-            db->setConnectionId(conn.id);
-            Logger::debug(std::format("Added connection (will connect when expanded): {}",
-                                      conn.connectionInfo.name));
-            databases.push_back(db);
-        }
-    }
 }
 
 bool Application::initializeGLFW() {
@@ -349,10 +282,8 @@ bool Application::initializeGLFW() {
     }
 
 #ifdef __APPLE__
-    // Metal backend doesn't need OpenGL context hints
     glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
 #elif defined(__linux__) || defined(_WIN32)
-    // OpenGL backend requires context hints
     glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
     glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
     glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
@@ -360,7 +291,7 @@ bool Application::initializeGLFW() {
 #endif
 
 #ifdef NDEBUG
-    const auto title = "DearSQL";
+    const auto title = "Courier";
 #else
     const auto title = "";
 #endif
@@ -391,14 +322,12 @@ bool Application::initializeImGui() const {
     ImGui::StyleColorsDark();
     Theme::ApplyNativeTheme(darkTheme ? Theme::NATIVE_DARK : Theme::NATIVE_LIGHT);
 
-    // Initialize GLFW backend
 #ifdef __APPLE__
     ImGui_ImplGlfw_InitForOther(window, true);
 #elif defined(__linux__) || defined(_WIN32)
     ImGui_ImplGlfw_InitForOpenGL(window, true);
 #endif
 
-    // Initialize platform-specific ImGui backend
     if (!platform_->initializeImGuiBackend()) {
         std::cerr << "Failed to initialize ImGui backend" << std::endl;
         return false;
@@ -416,7 +345,6 @@ bool Application::initializeImGui() const {
 void Application::setupFonts() {
     const ImGuiIO& io = ImGui::GetIO();
 
-    // load embedded fonts first
     const size_t embeddedFontCount = getEmbeddedFontCount();
     if (embeddedFontCount > 0) {
         ImFontConfig fontConfig;
@@ -424,7 +352,6 @@ void Application::setupFonts() {
         for (size_t i = 0; i < embeddedFontCount; ++i) {
             const EmbeddedFont& font = embeddedFonts[i];
 
-            // Choose appropriate glyph ranges based on font name
             const ImWchar* ranges = nullptr;
             std::string fontName = font.name;
 
@@ -434,9 +361,7 @@ void Application::setupFonts() {
                 ranges = io.Fonts->GetGlyphRangesDefault();
             }
 
-            // Create a copy of fontConfig for each font to avoid reuse issues
             ImFontConfig embeddedFontConfig = fontConfig;
-            // Don't let ImGui free the embedded data
             embeddedFontConfig.FontDataOwnedByAtlas = false;
 
             const ImFont* loadedFont = io.Fonts->AddFontFromMemoryTTF(
@@ -446,13 +371,11 @@ void Application::setupFonts() {
             }
 
             if (loadedFont) {
-                std::cout << "✓ Successfully loaded embedded font: " << font.name << std::endl;
+                std::cout << "Successfully loaded embedded font: " << font.name << std::endl;
             }
         }
     }
 
-    // Build the font atlas only for OpenGL backend
-    // Metal backend handles this automatically
 #if defined(__linux__) || defined(_WIN32)
     io.Fonts->Build();
 #endif
@@ -465,14 +388,17 @@ void Application::setCurrentWorkspace(const int workspaceId) {
 
     currentWorkspaceId = workspaceId;
 
-    // Save current workspace to settings
     if (appState) {
         appState->setSetting("current_workspace", std::to_string(currentWorkspaceId));
         appState->updateWorkspaceLastUsed(currentWorkspaceId);
     }
 
-    // Refresh connections for new workspace
-    refreshWorkspaceConnections();
+    // Refresh sidebar for new workspace
+    if (sidebar) {
+        sidebar->refresh();
+    }
+
+    activeEnvironment_ = appState->getActiveEnvironment(currentWorkspaceId);
 }
 
 std::vector<Workspace> Application::getWorkspaces() const {
@@ -494,7 +420,7 @@ std::string Application::getCurrentWorkspaceName() const {
         }
     }
 
-    return "Default"; // Fallback
+    return "Default";
 }
 
 int Application::createWorkspace(const std::string& name, const std::string& description) {
@@ -512,7 +438,6 @@ int Application::createWorkspace(const std::string& name, const std::string& des
 #ifdef __APPLE__
         updateWorkspaceDropdown();
 #endif
-        // Switch to the newly created workspace
         setCurrentWorkspace(newWorkspaceId);
     }
 
@@ -520,35 +445,17 @@ int Application::createWorkspace(const std::string& name, const std::string& des
 }
 
 bool Application::deleteWorkspace(const int workspaceId) {
-    if (!appState || workspaceId == 1) { // Can't delete default workspace
+    if (!appState || workspaceId == 1) {
         return false;
     }
 
     bool success = appState->deleteWorkspace(workspaceId);
 
-    // If we deleted the current workspace, switch to default
     if (success && currentWorkspaceId == workspaceId) {
         setCurrentWorkspace(1);
     }
 
     return success;
-}
-
-void Application::refreshWorkspaceConnections() {
-    // Clear current connections
-    for (auto& db : databases) {
-        if (db) {
-            db->disconnect();
-        }
-    }
-    databases.clear();
-
-    // Restore connections for current workspace
-    restorePreviousConnections();
-
-    // Reset UI state
-    clearSelectedDatabase();
-    resetDockingLayout();
 }
 
 void Application::setupDockingLayout(const ImGuiID dockSpaceId) {
@@ -559,18 +466,16 @@ void Application::setupDockingLayout(const ImGuiID dockSpaceId) {
     ImGui::DockBuilderAddNode(dockSpaceId, ImGuiDockNodeFlags_DockSpace);
     ImGui::DockBuilderSetNodeSize(dockSpaceId, ImGui::GetMainViewport()->Size);
 
-    // Check if we should use docking for sidebar
     const bool shouldUseSidebar = targetSidebarWidth > 0.01f;
 
     if (shouldUseSidebar) {
-        // Two-panel layout: sidebar | center
         ImGui::DockBuilderSplitNode(dockSpaceId, ImGuiDir_Left, sidebarWidth, &leftDockId,
                                     &centerDockId);
 
         ImGui::DockBuilderGetNode(leftDockId)->LocalFlags |=
             ImGuiDockNodeFlags_NoTabBar | ImGuiDockNodeFlags_NoDockingInCentralNode;
 
-        ImGui::DockBuilderDockWindow("Databases", leftDockId);
+        ImGui::DockBuilderDockWindow("Collections", leftDockId);
         ImGui::DockBuilderDockWindow(getCurrentWorkspaceName().c_str(), centerDockId);
 
         for (const auto& tab : tabManager->getTabs()) {
@@ -579,7 +484,6 @@ void Application::setupDockingLayout(const ImGuiID dockSpaceId) {
 
         rightDockId = 0;
     } else {
-        // Single panel layout: just center
         ImGui::DockBuilderDockWindow(getCurrentWorkspaceName().c_str(), dockSpaceId);
 
         for (const auto& tab : tabManager->getTabs()) {
@@ -596,19 +500,14 @@ void Application::setupDockingLayout(const ImGuiID dockSpaceId) {
 }
 
 void Application::renderMainUI() {
-    // Update ImAnim at the start of each frame
     iam_update_begin_frame();
 
-    // DockSpace setup
     const ImGuiViewport* viewport = ImGui::GetMainViewport();
 
-    // Direct show/hide sidebar without animation
     sidebarWidth = targetSidebarWidth;
 
-    // Always use docking when sidebar is visible for proper resizing
     const bool shouldUseDocking = targetSidebarWidth > 0.01f;
 
-    // Rebuild layout when sidebar visibility changes
     static bool lastSidebarVisible = false;
     const bool currentSidebarVisible = targetSidebarWidth > 0.01f;
     if (lastSidebarVisible != currentSidebarVisible) {
@@ -631,19 +530,16 @@ void Application::renderMainUI() {
 
     ImGui::PopStyleVar(3);
 
-    // Customize titlebar colors to match app background
     const auto& colors = darkTheme ? Theme::NATIVE_DARK : Theme::NATIVE_LIGHT;
     ImGui::PushStyleColor(ImGuiCol_TitleBg, colors.base);
     ImGui::PushStyleColor(ImGuiCol_TitleBgActive, colors.base);
     ImGui::PushStyleColor(ImGuiCol_TitleBgCollapsed, colors.base);
 
-    // Add border around dock windows using Theme colors (only when using docking)
     if (shouldUseDocking) {
         ImGui::PushStyleColor(ImGuiCol_DockingEmptyBg, colors.base);
         ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 1.0f);
         ImGui::PushStyleColor(ImGuiCol_Border, colors.overlay1);
     } else {
-        // During animation, hide borders to prevent flashing
         ImGui::PushStyleColor(ImGuiCol_DockingEmptyBg, colors.base);
         ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
     }
@@ -651,10 +547,8 @@ void Application::renderMainUI() {
     const ImGuiID dockSpaceId = ImGui::GetID("MyDockSpace");
     ImGui::DockSpace(dockSpaceId, ImVec2(0.0f, 0.0f));
 
-    // Setup default docking layout
     setupDockingLayout(dockSpaceId);
 
-    // Database sidebar rendering
     const bool shouldShowSidebar = sidebarWidth > 0.01f;
 
     if (shouldShowSidebar) {
@@ -664,30 +558,43 @@ void Application::renderMainUI() {
         ImGui::PushStyleVar(ImGuiStyleVar_TabRounding, 0.0f);
 
         ImGui::SetNextWindowSizeConstraints(ImVec2(150, -1), ImVec2(500, -1));
-        ImGui::Begin("Databases", nullptr, ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoTitleBar);
+        ImGui::Begin("Collections", nullptr, ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoTitleBar);
 
-        databaseSidebar->render();
+        sidebar->render();
         ImGui::End();
 
         ImGui::PopStyleVar(1);
         ImGui::PopStyleColor(3);
     }
 
-    // Main workspace area - positioning depends on sidebar visibility
+    // Main workspace area
     ImGui::PushStyleColor(ImGuiCol_Tab, colors.surface0);
     ImGui::PushStyleColor(ImGuiCol_TabActive, colors.surface2);
     ImGui::PushStyleColor(ImGuiCol_TabHovered, colors.surface1);
     ImGui::PushStyleVar(ImGuiStyleVar_TabRounding, 0.0f);
 
     if (tabManager->isEmpty()) {
-        // Show empty state
         const std::string workspaceTitle = getCurrentWorkspaceName();
 
         ImGui::PushStyleColor(ImGuiCol_WindowBg, colors.mantle);
         ImGui::Begin(workspaceTitle.c_str(), nullptr,
                      ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoTitleBar |
                          ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
-        TabManager::renderEmptyState();
+
+        // Empty state - prompt to create a request
+        ImVec2 windowSize = ImGui::GetWindowSize();
+        ImVec2 textSize = ImGui::CalcTextSize("Create a new request to get started");
+        ImGui::SetCursorPos(ImVec2((windowSize.x - textSize.x) / 2, windowSize.y / 2 - 40));
+        ImGui::TextDisabled("Create a new request to get started");
+
+        ImVec2 buttonSize(200, 40);
+        ImGui::SetCursorPos(ImVec2((windowSize.x - buttonSize.x) / 2, windowSize.y / 2));
+        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.2f, 0.6f, 0.9f, 1.0f));
+        if (ImGui::Button("+ New Request", buttonSize)) {
+            openNewRequest();
+        }
+        ImGui::PopStyleColor();
+
         ImGui::End();
         ImGui::PopStyleColor(1);
     } else {
@@ -697,10 +604,8 @@ void Application::renderMainUI() {
     ImGui::PopStyleVar(1);
     ImGui::PopStyleColor(3);
 
-    // Pop titlebar colors
-    ImGui::PopStyleColor(3); // TitleBg, TitleBgActive, TitleBgCollapsed
+    ImGui::PopStyleColor(3);
 
-    // Pop styles and end DockSpace
     if (shouldUseDocking) {
         ImGui::PopStyleColor(2);
         ImGui::PopStyleVar(1);
@@ -711,7 +616,6 @@ void Application::renderMainUI() {
     ImGui::End();
 }
 
-// Platform-specific methods that delegate to the platform implementation
 #ifdef __APPLE__
 void Application::onSidebarToggleClicked() const {
     if (platform_) {

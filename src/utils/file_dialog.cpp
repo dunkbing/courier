@@ -1,5 +1,4 @@
 #include "utils/file_dialog.hpp"
-#include "database/sqlite.hpp"
 #include <iostream>
 #include <nfd.h>
 
@@ -20,29 +19,57 @@ void FileDialog::cleanup() {
     }
 }
 
-std::shared_ptr<DatabaseInterface> FileDialog::openSQLiteFile() {
-    nfdchar_t* outPath;
-    constexpr nfdfilteritem_t filterItem[2] = {{"SQLite Database", "db,sqlite,sqlite3"},
-                                               {"All Files", "*"}};
+std::optional<std::string> FileDialog::openFile(const char* filterList, const char* defaultPath) {
+    nfdchar_t* outPath = nullptr;
 
-    const nfdresult_t result = NFD_OpenDialog(&outPath, filterItem, 2, nullptr);
+    nfdfilteritem_t filterItems[1];
+    int filterCount = 0;
+
+    if (filterList) {
+        filterItems[0] = {filterList, filterList};
+        filterCount = 1;
+    }
+
+    const nfdresult_t result =
+        NFD_OpenDialog(&outPath, filterCount > 0 ? filterItems : nullptr, filterCount, defaultPath);
+
     if (result == NFD_OKAY) {
         std::string path(outPath);
-        const size_t lastSlash = path.find_last_of("/\\");
-        std::string name = (lastSlash != std::string::npos) ? path.substr(lastSlash + 1) : path;
-
-        DatabaseConnectionInfo info;
-        info.type = DatabaseType::SQLITE;
-        info.name = name;
-        info.path = path;
-
-        auto db = std::make_shared<SQLiteDatabase>(info);
         NFD_FreePath(outPath);
-        return db;
+        return path;
     }
     if (result == NFD_CANCEL) {
-        return nullptr;
+        return std::nullopt;
     }
+
     std::cerr << "File dialog error: " << NFD_GetError() << std::endl;
-    return nullptr;
+    return std::nullopt;
+}
+
+std::optional<std::string> FileDialog::saveFile(const char* filterList, const char* defaultPath,
+                                                const char* defaultName) {
+    nfdchar_t* outPath = nullptr;
+
+    nfdfilteritem_t filterItems[1];
+    int filterCount = 0;
+
+    if (filterList) {
+        filterItems[0] = {filterList, filterList};
+        filterCount = 1;
+    }
+
+    const nfdresult_t result = NFD_SaveDialog(&outPath, filterCount > 0 ? filterItems : nullptr,
+                                              filterCount, defaultPath, defaultName);
+
+    if (result == NFD_OKAY) {
+        std::string path(outPath);
+        NFD_FreePath(outPath);
+        return path;
+    }
+    if (result == NFD_CANCEL) {
+        return std::nullopt;
+    }
+
+    std::cerr << "File dialog error: " << NFD_GetError() << std::endl;
+    return std::nullopt;
 }

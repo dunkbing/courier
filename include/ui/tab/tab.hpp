@@ -2,7 +2,7 @@
 
 #include <string>
 
-enum class TabType { SQL_EDITOR, TABLE_VIEWER, DIAGRAM };
+enum class TabType { REQUEST, RUNNER, SETTINGS };
 
 class Tab {
 public:

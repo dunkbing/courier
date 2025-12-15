@@ -54,10 +54,8 @@
 - (void)connectButtonClicked:(id)sender {
     @try {
         if (self.app) {
-            // Show the connection dialog directly
-            if (self.app->getDatabaseSidebar()) {
-                self.app->getDatabaseSidebar()->showConnectionDialog();
-            }
+            // Create a new request
+            self.app->openNewRequest();
         }
     } @catch (NSException* exception) {
         NSLog(@"Exception in connectButtonClicked: %@", exception);

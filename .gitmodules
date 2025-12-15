@@ -29,3 +29,6 @@
 [submodule "external/ImAnim"]
 	path = external/ImAnim
 	url = https://github.com/soufianekhiat/ImAnim
+[submodule "external/curl"]
+	path = external/curl
+	url = https://github.com/curl/curl.git

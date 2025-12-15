@@ -1,9 +1,7 @@
 #pragma once
 
-#include "database/db_interface.hpp"
-#include <memory>
-
-class DatabaseInterface;
+#include <optional>
+#include <string>
 
 class FileDialog {
 public:
@@ -14,8 +12,12 @@ public:
     static bool initialize();
     static void cleanup();
 
-    // File operations only
-    static std::shared_ptr<DatabaseInterface> openSQLiteFile();
+    // File operations
+    static std::optional<std::string> openFile(const char* filterList = nullptr,
+                                               const char* defaultPath = nullptr);
+    static std::optional<std::string> saveFile(const char* filterList = nullptr,
+                                               const char* defaultPath = nullptr,
+                                               const char* defaultName = nullptr);
 
 private:
     static bool isInitialized;
