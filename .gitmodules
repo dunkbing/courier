@@ -8,21 +8,12 @@
 [submodule "external/nativefiledialog-extended"]
 	path = external/nativefiledialog-extended
 	url = https://github.com/btzy/nativefiledialog-extended.git
-[submodule "external/soci"]
-	path = external/soci
-	url = https://github.com/SOCI/soci
 [submodule "external/IconFontCppHeaders"]
 	path = external/IconFontCppHeaders
 	url = https://github.com/juliettef/IconFontCppHeaders.git
 [submodule "external/ImGuiColorTextEdit"]
 	path = external/ImGuiColorTextEdit
 	url = https://github.com/dunkbing/ImGuiColorTextEdit.git
-[submodule "external/hiredis"]
-	path = external/hiredis
-	url = https://github.com/redis/hiredis.git
-[submodule "external/imgui-node-editor"]
-	path = external/imgui-node-editor
-	url = https://github.com/dunkbing/imgui-node-editor.git
 [submodule "external/imgui_test_engine"]
 	path = external/imgui_test_engine
 	url = https://github.com/ocornut/imgui_test_engine.git
