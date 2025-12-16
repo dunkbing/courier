@@ -1,42 +1,34 @@
-# DearSQL
+# Courier
 
-A simple, cross-platform database client built with Dear ImGui.
+A lightweight, cross-platform API client built with C++ and Dear ImGui.
 
 ## Features
 
-- Support SQLite, PostgreSQL, MySQL, and Redis connections
+- HTTP requests (GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS)
+- Collections and folders for organizing requests
+- Environment variables with `{{variable}}` substitution
+- Authentication (Bearer, Basic, API Key)
+- Request body types (JSON, form-data, URL-encoded, raw, binary)
+- Request history
 - Cross-platform: macOS (Metal), Windows/Linux (OpenGL)
-- Database browser: Sidebar for exploring schemas, tables, and structure
-- Native file dialogs for sqlite files
-- Saves and restores previous database connections
-- Run SQL queries with formatted results display
 
-## 🚀 Quick Start
+## Quick Start
 
-1. **Clone with submodules**:
+```bash
+# Clone with submodules
+git clone --recursive https://github.com/user/courier.git
+cd courier
 
-   ```bash
-   git clone --recursive https://github.com/dunkbing/dear-sql.git
-   ```
+# Build
+./scripts/build
 
-2. **Build**:
-
-   ```bash
-   mkdir build && cd build
-   cmake ..
-   make
-   ```
-
-3. **Run**:
-
-   ```bash
-   ./dear-sql
-   ```
+# Run (macOS)
+open build/Courier.app
+```
 
 ## Built With
 
-- [Dear ImGui](https://github.com/ocornut/imgui) - Immediate mode GUI
+- [Dear ImGui](https://github.com/ocornut/imgui) - UI framework
+- [libcurl](https://github.com/curl/curl) - HTTP client
+- [nlohmann/json](https://github.com/nlohmann/json) - JSON library
 - [Native File Dialog](https://github.com/btzy/nativefiledialog-extended) - File pickers
-- [soci](https://github.com/SOCI/soci) - DB client
-- [hiredis](https://github.com/redis/hiredis) - Redis client
-- [IconFontCppHeaders](https://github.com/juliettef/IconFontCppHeaders) - icon fonts
