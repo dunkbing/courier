@@ -71,6 +71,10 @@ void Sidebar::renderCollectionsPanel() {
 
     ImGui::Separator();
 
+    // Add padding to tree items
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 4));
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(4, 3));
+
     // Collections tree
     if (collections_.empty()) {
         ImGui::TextDisabled("No collections yet");
@@ -80,6 +84,8 @@ void Sidebar::renderCollectionsPanel() {
             renderCollection(collection);
         }
     }
+
+    ImGui::PopStyleVar(2);
 }
 
 void Sidebar::renderEnvironmentsPanel() {
@@ -90,6 +96,10 @@ void Sidebar::renderEnvironmentsPanel() {
     }
 
     ImGui::Separator();
+
+    // Add padding to items
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 4));
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(4, 3));
 
     // No environment option
     bool noEnvSelected = (activeEnvironment_ == nullptr);
@@ -110,14 +120,7 @@ void Sidebar::renderEnvironmentsPanel() {
     for (auto& env : environments_) {
         bool isActive = (activeEnvironment_ && activeEnvironment_->id == env.id);
 
-        ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_Leaf | ImGuiTreeNodeFlags_NoTreePushOnOpen;
-        if (isActive) {
-            flags |= ImGuiTreeNodeFlags_Selected;
-        }
-
-        ImGui::TreeNodeEx(env.id.c_str(), flags, "%s", env.name.c_str());
-
-        if (ImGui::IsItemClicked()) {
+        if (ImGui::Selectable(env.name.c_str(), isActive)) {
             AppState appState;
             if (appState.initialize()) {
                 appState.setActiveEnvironment(env.id, 1);
@@ -152,6 +155,8 @@ void Sidebar::renderEnvironmentsPanel() {
             ImGui::EndPopup();
         }
     }
+
+    ImGui::PopStyleVar(2);
 }
 
 void Sidebar::renderHistoryPanel() {
@@ -170,6 +175,10 @@ void Sidebar::renderHistoryPanel() {
         return;
     }
 
+    // Add padding to items
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 4));
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(4, 3));
+
     for (const auto& entry : history_) {
         // Method badge color
         ImVec4 methodColor;
@@ -187,39 +196,29 @@ void Sidebar::renderHistoryPanel() {
             methodColor = ImVec4(0.5f, 0.5f, 0.5f, 1.0f);
         }
 
-        ImGui::PushStyleColor(ImGuiCol_Text, methodColor);
-        ImGui::Text("%-7s", methodStr.c_str());
-        ImGui::PopStyleColor();
-
-        ImGui::SameLine();
-
         // Truncate URL for display
         std::string displayUrl = entry.request.url;
-        if (displayUrl.length() > 40) {
-            displayUrl = displayUrl.substr(0, 37) + "...";
+        if (displayUrl.length() > 30) {
+            displayUrl = displayUrl.substr(0, 27) + "...";
         }
 
-        if (ImGui::Selectable(displayUrl.c_str())) {
+        // Combine method and URL for selectable
+        std::string label = methodStr.substr(0, 3) + " " + displayUrl;
+
+        ImGui::PushID(&entry);
+        ImGui::PushStyleColor(ImGuiCol_Text, methodColor);
+
+        if (ImGui::Selectable(label.c_str())) {
             if (onRequestOpen_) {
                 onRequestOpen_(entry.request);
             }
         }
 
-        // Status and duration
-        ImGui::SameLine(ImGui::GetContentRegionAvail().x - 80);
-        if (entry.statusCode >= 200 && entry.statusCode < 300) {
-            ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.2f, 0.8f, 0.2f, 1.0f));
-        } else if (entry.statusCode >= 400) {
-            ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.8f, 0.3f, 0.3f, 1.0f));
-        } else {
-            ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.8f, 0.8f, 0.2f, 1.0f));
-        }
-        ImGui::Text("%d", entry.statusCode);
         ImGui::PopStyleColor();
-
-        ImGui::SameLine();
-        ImGui::TextDisabled("%dms", entry.durationMs);
+        ImGui::PopID();
     }
+
+    ImGui::PopStyleVar(2);
 }
 
 void Sidebar::renderCollection(ApiCollection& collection) {
@@ -232,6 +231,20 @@ void Sidebar::renderCollection(ApiCollection& collection) {
     }
 
     bool open = ImGui::TreeNodeEx(collection.id.c_str(), flags, "%s", collection.name.c_str());
+
+    // Drop target for requests and folders (drop to collection root) - must be immediately after
+    // TreeNodeEx
+    if (ImGui::BeginDragDropTarget()) {
+        if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload(PAYLOAD_REQUEST)) {
+            std::string requestId(static_cast<const char*>(payload->Data), payload->DataSize - 1);
+            handleRequestDrop(requestId, collection.id, "");
+        }
+        if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload(PAYLOAD_FOLDER)) {
+            std::string folderId(static_cast<const char*>(payload->Data), payload->DataSize - 1);
+            handleFolderDrop(folderId, collection.id, "");
+        }
+        ImGui::EndDragDropTarget();
+    }
 
     if (ImGui::IsItemClicked() && !ImGui::IsItemToggledOpen()) {
         selectedCollectionId_ = collection.id;
@@ -265,6 +278,35 @@ void Sidebar::renderCollection(ApiCollection& collection) {
             }
         }
 
+        // Drop zone at the end of collection - for dropping items into this collection
+        ImGui::Indent(ImGui::GetTreeNodeToLabelSpacing());
+        ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(0.3f, 0.3f, 0.8f, 0.3f));
+        ImGui::PushStyleColor(ImGuiCol_HeaderHovered, ImVec4(0.3f, 0.3f, 0.8f, 0.5f));
+
+        std::string dropZoneId = "##dropzone_" + collection.id;
+        ImGui::Selectable(dropZoneId.c_str(), false, ImGuiSelectableFlags_None, ImVec2(0, 4));
+
+        if (ImGui::BeginDragDropTarget()) {
+            // Show visual feedback when dragging over
+            ImGui::GetWindowDrawList()->AddRectFilled(
+                ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), IM_COL32(100, 100, 200, 100));
+
+            if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload(PAYLOAD_REQUEST)) {
+                std::string requestId(static_cast<const char*>(payload->Data),
+                                      payload->DataSize - 1);
+                handleRequestDrop(requestId, collection.id, "");
+            }
+            if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload(PAYLOAD_FOLDER)) {
+                std::string folderId(static_cast<const char*>(payload->Data),
+                                     payload->DataSize - 1);
+                handleFolderDrop(folderId, collection.id, "");
+            }
+            ImGui::EndDragDropTarget();
+        }
+
+        ImGui::PopStyleColor(2);
+        ImGui::Unindent(ImGui::GetTreeNodeToLabelSpacing());
+
         ImGui::TreePop();
     }
 }
@@ -279,6 +321,30 @@ void Sidebar::renderFolder(Folder& folder, ApiCollection& collection) {
     }
 
     bool open = ImGui::TreeNodeEx(folder.id.c_str(), flags, "%s", folder.name.c_str());
+
+    // Drag source for folder - must be immediately after TreeNodeEx
+    if (ImGui::BeginDragDropSource(ImGuiDragDropFlags_None)) {
+        ImGui::SetDragDropPayload(PAYLOAD_FOLDER, folder.id.c_str(), folder.id.size() + 1);
+        ImGui::Text("Move: %s", folder.name.c_str());
+        ImGui::EndDragDropSource();
+    }
+
+    // Drop target for requests and folders
+    if (ImGui::BeginDragDropTarget()) {
+        if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload(PAYLOAD_REQUEST)) {
+            std::string requestId(static_cast<const char*>(payload->Data), payload->DataSize - 1);
+            handleRequestDrop(requestId, collection.id, folder.id);
+        }
+        if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload(PAYLOAD_FOLDER)) {
+            std::string draggedFolderId(static_cast<const char*>(payload->Data),
+                                        payload->DataSize - 1);
+            // Don't allow dropping folder into itself
+            if (draggedFolderId != folder.id) {
+                handleFolderDrop(draggedFolderId, collection.id, folder.id);
+            }
+        }
+        ImGui::EndDragDropTarget();
+    }
 
     if (ImGui::IsItemClicked() && !ImGui::IsItemToggledOpen()) {
         selectedFolderId_ = folder.id;
@@ -304,14 +370,7 @@ void Sidebar::renderFolder(Folder& folder, ApiCollection& collection) {
 }
 
 void Sidebar::renderRequest(const HttpRequest& request, const ApiCollection& collection) {
-    (void)collection;
-
-    ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_Leaf | ImGuiTreeNodeFlags_NoTreePushOnOpen;
-
     bool isSelected = (selectedRequestId_ == request.id);
-    if (isSelected) {
-        flags |= ImGuiTreeNodeFlags_Selected;
-    }
 
     // Method color
     ImVec4 methodColor;
@@ -336,18 +395,64 @@ void Sidebar::renderRequest(const HttpRequest& request, const ApiCollection& col
     }
 
     std::string label = httpMethodToString(request.method).substr(0, 3) + " " + request.name;
-    ImGui::PushStyleColor(ImGuiCol_Text, methodColor);
-    ImGui::TreeNodeEx(request.id.c_str(), flags, "%s", label.c_str());
-    ImGui::PopStyleColor();
 
-    if (ImGui::IsItemClicked()) {
+    // Add indent to align with tree nodes
+    ImGui::Indent(ImGui::GetTreeNodeToLabelSpacing());
+
+    ImGui::PushID(request.id.c_str());
+    ImGui::PushStyleColor(ImGuiCol_Text, methodColor);
+
+    if (ImGui::Selectable(label.c_str(), isSelected, ImGuiSelectableFlags_None)) {
         selectedRequestId_ = request.id;
         if (onRequestOpen_) {
             onRequestOpen_(request);
         }
     }
 
-    showRequestContextMenu(request, collection);
+    // Drag source - immediately after Selectable
+    if (ImGui::BeginDragDropSource(ImGuiDragDropFlags_None)) {
+        ImGui::SetDragDropPayload(PAYLOAD_REQUEST, request.id.c_str(), request.id.size() + 1);
+        ImGui::TextColored(methodColor, "%s", label.c_str());
+        ImGui::EndDragDropSource();
+    }
+
+    ImGui::PopStyleColor();
+
+    // Context menu
+    if (ImGui::BeginPopupContextItem()) {
+        if (ImGui::MenuItem("Open")) {
+            if (onRequestOpen_) {
+                onRequestOpen_(request);
+            }
+        }
+        if (ImGui::MenuItem("Duplicate")) {
+            HttpRequest dup = request;
+            dup.id.clear();
+            dup.name += " (copy)";
+            AppState appState;
+            if (appState.initialize()) {
+                appState.saveRequest(dup);
+                refresh();
+            }
+        }
+        ImGui::Separator();
+        if (ImGui::MenuItem("Rename")) {
+            dialogItemId_ = request.id;
+            dialogItemType_ = DialogItemType::REQUEST;
+            strncpy(renameBuffer_, request.name.c_str(), sizeof(renameBuffer_) - 1);
+            showRenameDialog_ = true;
+        }
+        ImGui::Separator();
+        if (ImGui::MenuItem("Delete")) {
+            dialogItemId_ = request.id;
+            dialogItemType_ = DialogItemType::REQUEST;
+            showDeleteConfirmDialog_ = true;
+        }
+        ImGui::EndPopup();
+    }
+
+    ImGui::PopID();
+    ImGui::Unindent(ImGui::GetTreeNodeToLabelSpacing());
 }
 
 void Sidebar::showCollectionContextMenu(ApiCollection& collection) {
@@ -727,4 +832,86 @@ void Sidebar::renderNewEnvironmentDialog() {
 
         ImGui::EndPopup();
     }
+}
+
+void Sidebar::handleRequestDrop(const std::string& requestId, const std::string& targetCollectionId,
+                                const std::string& targetFolderId) {
+    AppState appState;
+    if (!appState.initialize()) {
+        return;
+    }
+
+    // Find the request in all collections
+    auto allRequests = appState.getAllRequests();
+    for (auto& req : allRequests) {
+        if (req.id == requestId) {
+            // Update the request's location
+            req.collectionId = targetCollectionId;
+            req.folderId = targetFolderId;
+            appState.updateRequest(req);
+            break;
+        }
+    }
+
+    refresh();
+}
+
+void Sidebar::handleFolderDrop(const std::string& folderId, const std::string& targetCollectionId,
+                               const std::string& targetParentFolderId) {
+    AppState appState;
+    if (!appState.initialize()) {
+        return;
+    }
+
+    // Get all folders to find the one being dragged
+    for (auto& coll : collections_) {
+        auto folders = appState.getFolders(coll.id);
+        for (auto& folder : folders) {
+            if (folder.id == folderId) {
+                // Check for circular reference - don't allow dropping into own children
+                if (isChildFolder(folderId, targetParentFolderId, folders)) {
+                    return; // Can't drop a folder into its own child
+                }
+
+                // Update the folder's location
+                folder.collectionId = targetCollectionId;
+                folder.parentId = targetParentFolderId;
+                appState.updateFolder(folder);
+
+                // If moving to a different collection, also move all requests in this folder
+                if (coll.id != targetCollectionId) {
+                    auto requests = appState.getRequests(coll.id);
+                    for (auto& req : requests) {
+                        if (req.folderId == folderId) {
+                            req.collectionId = targetCollectionId;
+                            appState.updateRequest(req);
+                        }
+                    }
+                }
+
+                refresh();
+                return;
+            }
+        }
+    }
+}
+
+bool Sidebar::isChildFolder(const std::string& parentId, const std::string& checkId,
+                            const std::vector<Folder>& folders) {
+    if (checkId.empty()) {
+        return false;
+    }
+
+    // Find the folder we're checking
+    for (const auto& folder : folders) {
+        if (folder.id == checkId) {
+            if (folder.parentId == parentId) {
+                return true; // Direct child
+            }
+            // Check recursively
+            return isChildFolder(parentId, folder.parentId, folders);
+        }
+    }
+
+    return false;
 }

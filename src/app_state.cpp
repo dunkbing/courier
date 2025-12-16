@@ -1,6 +1,5 @@
 #include "app_state.hpp"
 #include "http/variable_resolver.hpp"
-#include "utils/crypto.hpp"
 #include <filesystem>
 #include <iostream>
 #include <nlohmann/json.hpp>
@@ -499,7 +498,7 @@ bool AppState::updateRequest(const HttpRequest& request) {
                    .count();
 
     std::string sql = R"(
-        UPDATE requests SET name = ?, method = ?, url = ?, headers = ?, query_params = ?, body = ?, auth = ?, folder_id = ?, sort_order = ?, modified_at = ?
+        UPDATE requests SET name = ?, method = ?, url = ?, headers = ?, query_params = ?, body = ?, auth = ?, collection_id = ?, folder_id = ?, sort_order = ?, modified_at = ?
         WHERE id = ?;
     )";
 
@@ -521,10 +520,11 @@ bool AppState::updateRequest(const HttpRequest& request) {
     sqlite3_bind_text(stmt, 5, paramsJson.c_str(), -1, SQLITE_TRANSIENT);
     sqlite3_bind_text(stmt, 6, bodyJson.c_str(), -1, SQLITE_TRANSIENT);
     sqlite3_bind_text(stmt, 7, authJson.c_str(), -1, SQLITE_TRANSIENT);
-    sqlite3_bind_text(stmt, 8, request.folderId.c_str(), -1, SQLITE_TRANSIENT);
-    sqlite3_bind_int(stmt, 9, request.sortOrder);
-    sqlite3_bind_int64(stmt, 10, now);
-    sqlite3_bind_text(stmt, 11, request.id.c_str(), -1, SQLITE_TRANSIENT);
+    sqlite3_bind_text(stmt, 8, request.collectionId.c_str(), -1, SQLITE_TRANSIENT);
+    sqlite3_bind_text(stmt, 9, request.folderId.c_str(), -1, SQLITE_TRANSIENT);
+    sqlite3_bind_int(stmt, 10, request.sortOrder);
+    sqlite3_bind_int64(stmt, 11, now);
+    sqlite3_bind_text(stmt, 12, request.id.c_str(), -1, SQLITE_TRANSIENT);
 
     int rc = sqlite3_step(stmt);
     sqlite3_finalize(stmt);

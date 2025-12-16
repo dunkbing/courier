@@ -97,6 +97,18 @@ private:
     // Panel state
     int activePanel_ = 0; // 0=Collections, 1=Environments, 2=History
 
+    // Drag/drop payload types
+    static constexpr const char* PAYLOAD_REQUEST = "DND_REQUEST";
+    static constexpr const char* PAYLOAD_FOLDER = "DND_FOLDER";
+
+    // Drag/drop helper methods
+    void handleRequestDrop(const std::string& requestId, const std::string& targetCollectionId,
+                           const std::string& targetFolderId);
+    void handleFolderDrop(const std::string& folderId, const std::string& targetCollectionId,
+                          const std::string& targetParentFolderId);
+    bool isChildFolder(const std::string& parentId, const std::string& checkId,
+                       const std::vector<Folder>& folders);
+
     // Callbacks
     RequestCallback onRequestOpen_;
     RequestCallback onRequestNew_;
