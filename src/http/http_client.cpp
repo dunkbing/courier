@@ -381,7 +381,7 @@ HttpResponse HttpClient::executeInternal(const HttpRequest& request, const Envir
     // Perform request
     CURLcode res = curl_easy_perform(curl);
 
-    auto endTime = std::chrono::steady_clock::now();
+    const auto endTime = std::chrono::steady_clock::now();
     response.duration = std::chrono::duration_cast<std::chrono::milliseconds>(endTime - startTime);
 
     if (res != CURLE_OK) {

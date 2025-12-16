@@ -68,6 +68,8 @@ private:
 
     // UI State
     char urlBuffer_[4096] = {0};
+    char nameBuffer_[256] = {0};
+    bool editingName_ = false;
     int selectedMethod_ = 0;
     int activeRequestTab_ = 0; // 0=Params, 1=Headers, 2=Body, 3=Auth
     int bodyTypeIndex_ = 0;    // Corresponds to BodyType enum

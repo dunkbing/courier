@@ -6,10 +6,14 @@ enum class TabType { REQUEST, RUNNER, SETTINGS };
 
 class Tab {
 public:
-    Tab(std::string name, TabType type);
+    Tab(std::string tabId, std::string tabName, TabType tabType)
+        : id(std::move(tabId)), name(std::move(tabName)), type(tabType) {}
     virtual ~Tab() = default;
 
     // Common properties
+    [[nodiscard]] const std::string& getId() const {
+        return id;
+    }
     [[nodiscard]] const std::string& getName() const {
         return name;
     }
@@ -36,6 +40,7 @@ public:
     virtual void render() = 0;
 
 protected:
+    std::string id;
     std::string name;
     TabType type;
     bool open = true;

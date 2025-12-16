@@ -19,9 +19,18 @@ void TabManager::removeTab(const std::shared_ptr<Tab>& tab) {
     }
 }
 
-void TabManager::closeTab(const std::string& name) {
+void TabManager::closeTabByName(const std::string& name) {
     const auto it = std::ranges::find_if(
         tabs, [&name](const std::shared_ptr<Tab>& tab) { return tab->getName() == name; });
+
+    if (it != tabs.end()) {
+        tabs.erase(it);
+    }
+}
+
+void TabManager::closeTabById(const std::string& id) {
+    const auto it = std::ranges::find_if(
+        tabs, [&id](const std::shared_ptr<Tab>& tab) { return tab->getId() == id; });
 
     if (it != tabs.end()) {
         tabs.erase(it);
@@ -32,12 +41,26 @@ void TabManager::closeAllTabs() {
     tabs.clear();
 }
 
-bool TabManager::hasTab(const std::string& name) const {
+bool TabManager::hasTabWithId(const std::string& id) const {
+    return std::ranges::any_of(
+        tabs, [&id](const std::shared_ptr<Tab>& tab) { return tab->getId() == id; });
+}
+
+bool TabManager::hasTabWithName(const std::string& name) const {
+    return std::ranges::any_of(
+        tabs, [&name](const std::shared_ptr<Tab>& tab) { return tab->getName() == name; });
+}
+
+std::shared_ptr<Tab> TabManager::findTabById(const std::string& id) const {
+    const auto it = std::ranges::find_if(
+        tabs, [&id](const std::shared_ptr<Tab>& tab) { return tab->getId() == id; });
+    return (it != tabs.end()) ? *it : nullptr;
+}
+
+std::shared_ptr<Tab> TabManager::findTabByName(const std::string& name) const {
     const auto it = std::ranges::find_if(
         tabs, [&name](const std::shared_ptr<Tab>& tab) { return tab->getName() == name; });
-
-    auto const tab = (it != tabs.end()) ? *it : nullptr;
-    return tab != nullptr;
+    return (it != tabs.end()) ? *it : nullptr;
 }
 
 void TabManager::renderTabs() {
@@ -54,11 +77,14 @@ void TabManager::renderTabs() {
         bool isOpen = tab->isOpen();
 
         // Create a dockable window for each tab
+        // Use name###id format to allow same name with different IDs
+        const std::string windowId = tab->getName() + "###" + tab->getId();
+
         constexpr ImGuiWindowFlags windowFlags = ImGuiWindowFlags_NoTitleBar |
                                                  ImGuiWindowFlags_NoScrollbar |
                                                  ImGuiWindowFlags_NoScrollWithMouse;
 
-        if (ImGui::Begin(tab->getName().c_str(), &isOpen, windowFlags)) {
+        if (ImGui::Begin(windowId.c_str(), &isOpen, windowFlags)) {
             tab->render();
         }
         ImGui::End();

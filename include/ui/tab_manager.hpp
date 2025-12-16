@@ -13,11 +13,15 @@ public:
     // Tab management
     void addTab(const std::shared_ptr<Tab>& tab);
     void removeTab(const std::shared_ptr<Tab>& tab);
-    void closeTab(const std::string& name);
+    void closeTabByName(const std::string& name);
+    void closeTabById(const std::string& id);
     void closeAllTabs();
 
     // Tab queries
-    bool hasTab(const std::string& name) const;
+    bool hasTabWithId(const std::string& id) const;
+    bool hasTabWithName(const std::string& name) const;
+    std::shared_ptr<Tab> findTabById(const std::string& id) const;
+    std::shared_ptr<Tab> findTabByName(const std::string& name) const;
     bool isEmpty() const {
         return tabs.empty();
     }

@@ -353,10 +353,20 @@ void Sidebar::renderRequest(const HttpRequest& request, const ApiCollection& col
 void Sidebar::showCollectionContextMenu(ApiCollection& collection) {
     if (ImGui::BeginPopupContextItem(collection.id.c_str())) {
         if (ImGui::MenuItem("New Request")) {
-            dialogCollectionId_ = collection.id;
-            dialogFolderId_.clear();
-            memset(newRequestName_, 0, sizeof(newRequestName_));
-            showNewRequestDialog_ = true;
+            // Create request immediately and open tab
+            HttpRequest req;
+            req.name = "New Request";
+            req.collectionId = collection.id;
+            req.method = HttpMethod::GET;
+
+            AppState appState;
+            if (appState.initialize()) {
+                req.id = appState.saveRequest(req);
+                refresh();
+                if (onRequestOpen_ && !req.id.empty()) {
+                    onRequestOpen_(req);
+                }
+            }
         }
         if (ImGui::MenuItem("New Folder")) {
             dialogCollectionId_ = collection.id;
@@ -393,10 +403,21 @@ void Sidebar::showCollectionContextMenu(ApiCollection& collection) {
 void Sidebar::showFolderContextMenu(Folder& folder, ApiCollection& collection) {
     if (ImGui::BeginPopupContextItem(folder.id.c_str())) {
         if (ImGui::MenuItem("New Request")) {
-            dialogCollectionId_ = collection.id;
-            dialogFolderId_ = folder.id;
-            memset(newRequestName_, 0, sizeof(newRequestName_));
-            showNewRequestDialog_ = true;
+            // Create request immediately and open tab
+            HttpRequest req;
+            req.name = "New Request";
+            req.collectionId = collection.id;
+            req.folderId = folder.id;
+            req.method = HttpMethod::GET;
+
+            AppState appState;
+            if (appState.initialize()) {
+                req.id = appState.saveRequest(req);
+                refresh();
+                if (onRequestOpen_ && !req.id.empty()) {
+                    onRequestOpen_(req);
+                }
+            }
         }
         ImGui::Separator();
         if (ImGui::MenuItem("Rename")) {

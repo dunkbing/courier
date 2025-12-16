@@ -6,10 +6,8 @@
 #include "themes.hpp"
 #include "ui/tab/request_tab.hpp"
 #include "utils/file_dialog.hpp"
-#include "utils/logger.hpp"
 #include <algorithm>
 #include <csignal>
-#include <format>
 #include <imgui_internal.h>
 #include <iostream>
 
@@ -169,6 +167,15 @@ void Application::setupSidebarCallbacks() {
 }
 
 void Application::openRequest(const HttpRequest& request) {
+    // Check if a tab with this request ID already exists
+    if (!request.id.empty()) {
+        auto existingTab = tabManager->findTabById(request.id);
+        if (existingTab) {
+            existingTab->setShouldFocus(true);
+            return;
+        }
+    }
+
     auto req = std::make_shared<HttpRequest>(request);
     auto tab =
         std::make_shared<RequestTab>(request.name.empty() ? "New Request" : request.name, req);
@@ -479,7 +486,8 @@ void Application::setupDockingLayout(const ImGuiID dockSpaceId) {
         ImGui::DockBuilderDockWindow(getCurrentWorkspaceName().c_str(), centerDockId);
 
         for (const auto& tab : tabManager->getTabs()) {
-            ImGui::DockBuilderDockWindow(tab->getName().c_str(), centerDockId);
+            std::string windowId = tab->getName() + "###" + tab->getId();
+            ImGui::DockBuilderDockWindow(windowId.c_str(), centerDockId);
         }
 
         rightDockId = 0;
@@ -487,7 +495,8 @@ void Application::setupDockingLayout(const ImGuiID dockSpaceId) {
         ImGui::DockBuilderDockWindow(getCurrentWorkspaceName().c_str(), dockSpaceId);
 
         for (const auto& tab : tabManager->getTabs()) {
-            ImGui::DockBuilderDockWindow(tab->getName().c_str(), dockSpaceId);
+            std::string windowId = tab->getName() + "###" + tab->getId();
+            ImGui::DockBuilderDockWindow(windowId.c_str(), dockSpaceId);
         }
 
         leftDockId = 0;

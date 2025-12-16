@@ -2,9 +2,11 @@
 #include <imgui.h>
 
 RequestTab::RequestTab(const std::string& name, std::shared_ptr<HttpRequest> request)
-    : Tab(name, TabType::REQUEST), request_(request ? request : std::make_shared<HttpRequest>()),
+    : Tab(request ? request->id : "", name, TabType::REQUEST),
+      request_(request ? request : std::make_shared<HttpRequest>()),
       httpClient_(std::make_unique<HttpClient>()) {
     // Initialize buffers from request
+    strncpy(nameBuffer_, request_->name.c_str(), sizeof(nameBuffer_) - 1);
     strncpy(urlBuffer_, request_->url.c_str(), sizeof(urlBuffer_) - 1);
 
     // Set method index
@@ -82,6 +84,43 @@ void RequestTab::renderUrlBar() {
     float methodWidth = 100.0f;
     float sendButtonWidth = 80.0f;
     float urlWidth = availWidth - methodWidth - sendButtonWidth - 20.0f;
+
+    // Editable name label (above the URL bar)
+    if (editingName_) {
+        ImGui::SetNextItemWidth(300.0f);
+        if (ImGui::InputText("##name", nameBuffer_, sizeof(nameBuffer_),
+                             ImGuiInputTextFlags_EnterReturnsTrue |
+                                 ImGuiInputTextFlags_AutoSelectAll)) {
+            request_->name = nameBuffer_;
+            setName(nameBuffer_);
+            editingName_ = false;
+        }
+        if (!ImGui::IsItemActive() && ImGui::IsMouseClicked(0)) {
+            request_->name = nameBuffer_;
+            setName(nameBuffer_);
+            editingName_ = false;
+        }
+        if (ImGui::IsItemActive() == false && editingName_) {
+            ImGui::SetKeyboardFocusHere(-1);
+        }
+    } else {
+        std::string displayName = request_->name.empty() ? "Untitled" : request_->name;
+
+        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0, 0, 0, 0));
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.3f, 0.3f, 0.3f, 0.3f));
+        ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.3f, 0.3f, 0.3f, 0.5f));
+        if (ImGui::Button(displayName.c_str())) {
+            // Single click does nothing
+        }
+        if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(0)) {
+            editingName_ = true;
+            strncpy(nameBuffer_, request_->name.c_str(), sizeof(nameBuffer_) - 1);
+        }
+        ImGui::PopStyleColor(3);
+        if (ImGui::IsItemHovered()) {
+            ImGui::SetTooltip("Double-click to rename");
+        }
+    }
 
     // Method selector
     ImGui::PushStyleColor(ImGuiCol_FrameBg, getMethodColor(request_->method));
