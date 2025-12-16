@@ -15,10 +15,13 @@ fi
 
 GENERATOR="${CMAKE_GENERATOR:-Unix Makefiles}"
 
-echo "Configuring CMake project (build type: ${BUILD_TYPE}, generator: ${GENERATOR})..."
-cmake -S "$ROOT_DIR" -B "$BUILD_DIR" -G "$GENERATOR" -DCMAKE_BUILD_TYPE="${BUILD_TYPE}"
+# only configure if build directory doesn't exist or CMakeLists.txt changed
+if [[ ! -d "$BUILD_DIR" ]] || [[ ! -f "$BUILD_DIR/CMakeCache.txt" ]]; then
+    echo "Configuring CMake project (build type: ${BUILD_TYPE}, generator: ${GENERATOR})..."
+    cmake -S "$ROOT_DIR" -B "$BUILD_DIR" -G "$GENERATOR" -DCMAKE_BUILD_TYPE="${BUILD_TYPE}"
+fi
 
 echo "Building DearSQL application..."
-cmake --build "$BUILD_DIR" --target dear-sql
+cmake --build "$BUILD_DIR" --target courier
 
-echo "Build complete. Binary located at: $BUILD_DIR/DearSQL.app"
+echo "Build complete. Binary located at: $BUILD_DIR/Courier.app"
